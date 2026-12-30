@@ -9,7 +9,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -18,6 +17,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import org.json.JSONException;
+import org.json.JSONTokener;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -26,26 +26,34 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * The AQI panel is the live aqi.in widget, scaled down; the app never reads what is in it.
- * Down: the next hours, then the week. Up: back. Left and Right: the next city. *: cities. OK: the aqi.in widget.
+ * The AQI panel takes its number and word from the user's aqi.in widget, which loads out of sight
+ * behind the screen.
+ * Down: the week. Up: now. Left and Right: the next city. *: cities. OK: the aqi.in widget.
  * The last reply for each city is kept, so the screen is there at once and without a connection.
  */
 public class MainActivity extends Activity {
-    private static final long FRESH = 20 * 60 * 1000;
+    private static final long FRESH = 20 * 60 * 1000, TOO_OLD = 3 * 60 * 60 * 1000;
+    /** Every piece of text on the widget's page, one to a line. */
+    private static final String PAGE_TEXT = "(function(){var w=document.createTreeWalker(document.body,4),n,a=[];"
+            + "while(n=w.nextNode()){var p=n.parentNode.nodeName;if(p!='SCRIPT'&&p!='STYLE'){"
+            + "var t=n.nodeValue.trim();if(t)a.push(t)}}return a.join('\\n')})()";
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WeatherView view;
     private List<City> cities;
     private int at;
-    private int screen;
+    private boolean week;
     private String loading, failed;
     private FrameLayout root;
     private WebView widget;
-    private boolean widgetReady, widgetFailed;
-    private long widgetLoaded;
+    private boolean widgetBusy, widgetFailed;
+    /** Counts widget loads, so reading an earlier one stops. */
+    private int load;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -54,16 +62,17 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.addView(view);
         addWidget();
+        root.removeView(view);
+        root.addView(view);
         setContentView(root);
         view.requestFocus();
-        root.addOnLayoutChangeListener((v, l, t, r, btm, ol, ot, or, ob) -> ui.post(this::fitWidget));
-        screen = b == null ? WeatherView.NOW : b.getInt("screen");
+        week = b != null && b.getBoolean("week");
     }
 
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
-        b.putInt("screen", screen);
+        b.putBoolean("week", week);
     }
 
     @Override
@@ -74,7 +83,6 @@ public class MainActivity extends Activity {
         failed = null;
         widget.onResume();
         refresh();
-        if (widgetFailed || System.currentTimeMillis() - widgetLoaded > FRESH) loadWidget();
     }
 
     @Override
@@ -86,7 +94,7 @@ public class MainActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     private void addWidget() {
         widget = new WebView(this);
-        widget.setBackgroundColor(0xFF141416);
+        widget.setBackgroundColor(0xFF000000);
         widget.getSettings().setJavaScriptEnabled(true);
         widget.getSettings().setAllowFileAccess(false);
         widget.setVerticalScrollBarEnabled(false);
@@ -94,7 +102,6 @@ public class MainActivity extends Activity {
         // Keys stay with the weather screen; touches do nothing.
         widget.setFocusable(false);
         widget.setOnTouchListener((v, e) -> true);
-        widget.setVisibility(View.INVISIBLE);
         widget.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
@@ -113,58 +120,68 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView v, String url) {
-                if (widgetFailed) return;
-                widgetReady = true;
-                render();
-                // The widget fills itself in after the page loads, and may grow.
-                for (int wait : new int[]{300, 1000, 2500, 5000}) ui.postDelayed(MainActivity.this::fitWidget, wait);
+                if (!widgetFailed && widgetBusy) readWidget(load, null, 30);
             }
         });
         float density = getResources().getDisplayMetrics().density;
-        root.addView(widget, new FrameLayout.LayoutParams(Math.round(360 * density), Math.round(60 * density)));
+        root.addView(widget, new FrameLayout.LayoutParams(Math.round(400 * density), Math.round(220 * density)));
     }
 
     private void loadWidget() {
-        widgetReady = false;
+        load++;
+        widgetBusy = true;
         widgetFailed = false;
-        widgetLoaded = System.currentTimeMillis();
         widget.loadUrl(WidgetActivity.WIDGET);
-        render();
+    }
+
+    /** The widget fills itself in after loading: read until two looks in a row agree. */
+    private void readWidget(int of, String before, int tries) {
+        ui.postDelayed(() -> {
+            if (of != load || !widgetBusy || isDestroyed()) return;
+            widget.evaluateJavascript(PAGE_TEXT, value -> {
+                if (of != load || !widgetBusy || isDestroyed()) return;
+                String found = reading(value);
+                if (found != null && found.equals(before)) {
+                    String[] parts = found.split("\n");
+                    widgetBusy = false;
+                    City.prefs(this).edit().putInt("aqi", Integer.parseInt(parts[0])).putString("aqiStatus", parts[1])
+                            .putLong("aqiWhen", System.currentTimeMillis()).apply();
+                    render();
+                } else if (tries > 0) {
+                    readWidget(of, found, tries - 1);
+                } else {
+                    widgetBroke();
+                }
+            });
+        }, 700);
+    }
+
+    /** "255\nSevere", or null while the widget does not show both. */
+    private static String reading(String value) {
+        String page;
+        try {
+            page = String.valueOf(new JSONTokener(value).nextValue());
+        } catch (JSONException e) {
+            return null;
+        }
+        Matcher number = Pattern.compile("\\b(\\d{1,4})\\s*AQI\\s*\\(\\s*US\\s*\\)").matcher(page);
+        Matcher word = Pattern.compile("(?i)Air\\s+Quality\\s+is\\s+([A-Za-z][A-Za-z ]{1,30})").matcher(page);
+        if (!number.find() || !word.find() || Integer.parseInt(number.group(1)) == 0) return null;
+        String status = word.group(1).trim().toLowerCase(Locale.US);
+        return number.group(1) + "\n" + Character.toUpperCase(status.charAt(0)) + status.substring(1);
     }
 
     private void widgetBroke() {
-        widgetReady = false;
+        load++;
+        widgetBusy = false;
         widgetFailed = true;
         render();
     }
 
-    /** Shrinks the whole widget into the mockup's AQI panel, keeping its shape. */
-    private void fitWidget() {
-        if (isDestroyed() || view.getWidth() == 0) return;
-        float density = getResources().getDisplayMetrics().density;
-        int width = Math.round(360 * density);
-        int height = Math.max(Math.round(widget.getContentHeight() * density), Math.round(60 * density));
-        ViewGroup.LayoutParams p = widget.getLayoutParams();
-        if (p.height != height) {
-            p.height = height;
-            widget.setLayoutParams(p);
-        }
-        // The same grid WeatherView draws on; the panel is 10..470 by 326..600.
-        float scale = Math.min(view.getWidth() / 480f, view.getHeight() / 640f);
-        float squeeze = Math.min(1, view.getHeight() / scale / 640);
-        float left = (view.getWidth() - 480 * scale) / 2;
-        float slotWidth = 440 * scale, slotHeight = 258 * scale * squeeze;
-        float fit = Math.min(slotWidth / width, slotHeight / height);
-        widget.setPivotX(0);
-        widget.setPivotY(0);
-        widget.setScaleX(fit);
-        widget.setScaleY(fit);
-        widget.setTranslationX(left + 20 * scale + (slotWidth - width * fit) / 2);
-        widget.setTranslationY(330 * scale * squeeze + (slotHeight - height * fit) / 2);
-    }
-
     private void refresh() {
         City city = cities.get(at);
+        long read = System.currentTimeMillis() - City.prefs(this).getLong("aqiWhen", 0);
+        if (city.hasWidget() && !widgetBusy && (read < 0 || read >= FRESH)) loadWidget();
         render();
         SharedPreferences saved = City.prefs(this);
         long age = System.currentTimeMillis() - saved.getLong("when " + city.key(), 0);
@@ -214,12 +231,13 @@ public class MainActivity extends Activity {
                     : "Offline, updated " + new SimpleDateFormat("d MMM HH:mm", Locale.US)
                     .format(new Date(saved.getLong("when " + city.key(), 0)));
         }
-        view.show(city, w, note, screen);
-        boolean shown = city.hasWidget() && widgetReady && w != null && screen == WeatherView.NOW;
-        view.air(shown, !city.hasWidget() ? "aqi.in widget is for Nagpur only"
-                : widgetFailed ? "No connection to aqi.in" : "Loading aqi.in...");
-        widget.setVisibility(shown ? View.VISIBLE : View.INVISIBLE);
-        if (shown) fitWidget();
+        long read = saved.getLong("aqiWhen", 0), age = System.currentTimeMillis() - read;
+        if (read > 0 && age >= 0 && age < TOO_OLD) {
+            view.air(saved.getInt("aqi", 0), saved.getString("aqiStatus", ""));
+        } else {
+            view.air(Weather.NONE, widgetFailed ? "No reading. OK to see widget" : "Reading aqi.in...");
+        }
+        view.show(city, w, note, week);
     }
 
     private void change(int by) {
@@ -234,11 +252,11 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int key, KeyEvent e) {
         switch (key) {
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                screen = Math.min(screen + 1, WeatherView.WEEK);
+                week = true;
                 render();
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                screen = Math.max(screen - 1, WeatherView.NOW);
+                week = false;
                 render();
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -253,10 +271,9 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
                 if (e.getRepeatCount() > 0) return true;
-                if (failed != null || widgetFailed) {
+                if (failed != null) {
                     failed = null;
                     refresh();
-                    loadWidget();
                 } else if (cities.get(at).hasWidget()) {
                     startActivity(new Intent(this, WidgetActivity.class));
                 }
@@ -268,8 +285,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (screen != WeatherView.NOW) {
-            screen = WeatherView.NOW;
+        if (week) {
+            week = false;
             render();
         } else {
             super.onBackPressed();

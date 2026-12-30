@@ -1,11 +1,13 @@
 package app.qinweather;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 
 /**
  * The screens, drawn on a 480 x 640 grid (the F21 Pro's own pixels) and scaled to whatever the
@@ -21,12 +23,12 @@ final class WeatherView extends View {
 
     private City city;
     private Weather weather;
-    private String note;
-    static final int NOW = 0, HOURS = 1, WEEK = 2;
-
-    private int screen;
-    private boolean widget;
-    private String air = "";
+    private String note, status;
+    private int aqi = Weather.NONE;
+    private boolean week;
+    /** How far the slide between the two screens has got: 0 is Now, 1 is the week. */
+    private float slide;
+    private ValueAnimator sliding;
 
     WeatherView(Context c) {
         super(c);
@@ -37,18 +39,33 @@ final class WeatherView extends View {
     }
 
     /** [note] replaces the date when there is something to say about the data. */
-    void show(City city, Weather weather, String note, int screen) {
+    void show(City city, Weather weather, String note, boolean week) {
+        boolean turn = week != this.week && this.city != null && this.weather != null && weather != null;
         this.city = city;
         this.weather = weather;
         this.note = note;
-        this.screen = screen;
+        this.week = week;
+        float to = week ? 1 : 0;
+        if (turn) {
+            if (sliding != null) sliding.cancel();
+            sliding = ValueAnimator.ofFloat(slide, to);
+            sliding.setDuration(260);
+            sliding.setInterpolator(new DecelerateInterpolator(1.6f));
+            sliding.addUpdateListener(a -> {
+                slide = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            sliding.start();
+        } else if (sliding == null || !sliding.isRunning()) {
+            slide = to;
+        }
         invalidate();
     }
 
-    /** [widget]: the aqi.in widget is covering the AQI panel; otherwise [air] says why not. */
-    void air(boolean widget, String air) {
-        this.widget = widget;
-        this.air = air;
+    /** What the AQI panel says: [aqi] may be [Weather.NONE], then [status] says why. */
+    void air(int aqi, String status) {
+        this.aqi = aqi;
+        this.status = status;
         invalidate();
     }
 
@@ -65,17 +82,41 @@ final class WeatherView extends View {
         if (weather == null) {
             text(canvas, city.name, 240, 280, 26, true, BRIGHT, Paint.Align.CENTER);
             text(canvas, note == null ? "Getting the weather..." : note, 240, 318, 17, false, DIM, Paint.Align.CENTER);
-        } else if (screen == WEEK) {
-            drawWeek(canvas);
-        } else if (screen == HOURS) {
-            drawHours(canvas);
         } else {
-            drawNow(canvas);
+            // The screens slide past above the key hints, which stay put.
+            canvas.save();
+            canvas.clipRect(0, 0, 480, 606);
+            if (slide < 1) {
+                canvas.save();
+                canvas.translate(0, -606 * slide);
+                drawNow(canvas);
+                canvas.restore();
+            }
+            if (slide > 0) {
+                canvas.save();
+                canvas.translate(0, 606 * (1 - slide));
+                drawWeek(canvas);
+                canvas.restore();
+            }
+            canvas.restore();
         }
         text(canvas, "*  Cities", 16.5f, 625, 15, false, DIM, Paint.Align.LEFT);
         if (weather != null) {
-            text(canvas, screen == NOW ? "Down  Hours" : screen == HOURS ? "Down  Week" : "Up  Hours", 464, 625, 15, false, DIM, Paint.Align.RIGHT);
+            String to = week ? "Now" : "Week";
+            text(canvas, to, 464, 625, 15, false, DIM, Paint.Align.RIGHT);
+            chevron(canvas, 464 - width(to, 15, false) - 13, 620, week);
         }
+    }
+
+    /** The arrow of the other apps' key hints. */
+    private void chevron(Canvas c, float x, float y, boolean up) {
+        float way = up ? -1 : 1;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.6f);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(DIM);
+        c.drawLine(x - 4.5f, y - way * 2.2f, x, y + way * 2.2f, paint);
+        c.drawLine(x, y + way * 2.2f, x + 4.5f, y - way * 2.2f, paint);
     }
 
     private void text(Canvas c, String s, float x, float y, float size, boolean heavy, int color, Paint.Align align) {
@@ -115,20 +156,19 @@ final class WeatherView extends View {
         text(c, w.condition, 240, 281, 22, false, TEXT, Paint.Align.CENTER);
         text(c, "High " + degrees(w.high) + "   Low " + degrees(w.low), 240, 309, 17, false, DIM, Paint.Align.CENTER);
 
-        card(c, 326, 600);
-        if (!widget) {
-            text(c, "AQI", 240, 452, 19, true, DIM, Paint.Align.CENTER);
-            text(c, air, 240, 484, 15.5f, false, DIM, Paint.Align.CENTER);
+        boolean panel = city.hasWidget();
+        if (panel) {
+            card(c, 326, 394);
+            text(c, "AQI", 30, 368, 19, true, DIM, Paint.Align.LEFT);
+            boolean has = aqi != Weather.NONE;
+            text(c, has ? String.valueOf(aqi) : "--", 80, 373, 35.5f, true, WHITE, Paint.Align.LEFT);
+            if (status != null) {
+                text(c, status, 450, 367, has ? 20.5f : 15.5f, has, has ? BRIGHT : DIM, Paint.Align.RIGHT);
+            }
         }
-    }
 
-    private void drawHours(Canvas c) {
-        Weather w = weather;
-        text(c, "Next hours", 21, 52, 32, true, WHITE, Paint.Align.LEFT);
-        c.save();
-        c.translate(0, -328);
-
-        card(c, 404, 600);
+        card(c, panel ? 404 : 326, 600);
+        float low = panel ? 520 : 515, rise = panel ? 56 : 100;
         int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
         for (int t : w.hourTemps) {
             if (t == Weather.NONE) continue;
@@ -139,7 +179,7 @@ final class WeatherView extends View {
         for (int i = 0; i < Weather.HOURS; i++) {
             x[i] = 48 + i * 76.8f;
             int t = w.hourTemps[i] == Weather.NONE ? min : w.hourTemps[i];
-            y[i] = max > min ? 520 - 56f * (t - min) / (max - min) : 492;
+            y[i] = max > min ? low - rise * (t - min) / (max - min) : low - rise / 2;
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3);
@@ -155,12 +195,12 @@ final class WeatherView extends View {
             text(c, degrees(w.hourTemps[i]), x[i], y[i] - 17, 21, true, BRIGHT, Paint.Align.CENTER);
             text(c, w.hourNames[i], x[i], 581, 17, i == 0, i == 0 ? BRIGHT : DIM, Paint.Align.CENTER);
         }
-        c.restore();
     }
 
     private void drawWeek(Canvas c) {
         Weather w = weather;
         text(c, "This week", 21, 52, 32, true, WHITE, Paint.Align.LEFT);
+        text(c, city.name, 459, 52, 18, false, DIM, Paint.Align.RIGHT);
         card(c, 76, 476);
         for (int i = 0; i < Weather.DAYS; i++) {
             float middle = 112 + i * 65.6f;
