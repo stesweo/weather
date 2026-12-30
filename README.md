@@ -6,12 +6,13 @@ the other apps.
 ## Keys
 
 Down: this week. Up: now. Left/Right: next city. `*`: cities (hold OK or `#` to remove one).
-OK: the aqi.in widget.
+OK: the aqi.in widget, full screen.
 
 ## Data
 
-Weather and air quality (US AQI, PM2.5) come from [Open-Meteo](https://open-meteo.com) (CC BY 4.0,
-free for non-commercial use). Its air quality is a model estimate, not a station reading.
+Weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0, free for non-commercial use).
+The AQI panel is the aqi.in widget itself, scaled down. It is for New Delhi only, and the app does
+not read anything from it.
 
 ## Releases
 

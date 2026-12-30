@@ -22,7 +22,8 @@ final class WeatherView extends View {
     private City city;
     private Weather weather;
     private String note;
-    private boolean week;
+    private boolean week, widget;
+    private String air = "";
 
     WeatherView(Context c) {
         super(c);
@@ -38,6 +39,13 @@ final class WeatherView extends View {
         this.weather = weather;
         this.note = note;
         this.week = week;
+        invalidate();
+    }
+
+    /** [widget]: the aqi.in widget is covering the AQI panel; otherwise [air] says why not. */
+    void air(boolean widget, String air) {
+        this.widget = widget;
+        this.air = air;
         invalidate();
     }
 
@@ -103,12 +111,10 @@ final class WeatherView extends View {
         text(c, "High " + degrees(w.high) + "   Low " + degrees(w.low), 240, 309, 17, false, DIM, Paint.Align.CENTER);
 
         card(c, 326, 394);
-        text(c, "AQI", 30, 368, 19, true, DIM, Paint.Align.LEFT);
-        boolean air = w.aqi != Weather.NONE;
-        text(c, air ? String.valueOf(w.aqi) : "--", 80, 373, 35.5f, true, WHITE, Paint.Align.LEFT);
-        text(c, air ? Weather.band(w.aqi) : "No reading", 450, 357, 20.5f, true, BRIGHT, Paint.Align.RIGHT);
-        text(c, "PM2.5  " + (w.pm25 == Weather.NONE ? "--" : String.valueOf(w.pm25)) + " \u00b5g/m\u00b3", 450, 381,
-                15.5f, false, DIM, Paint.Align.RIGHT);
+        if (!widget) {
+            text(c, "AQI", 30, 368, 19, true, DIM, Paint.Align.LEFT);
+            text(c, air, 450, 366, 15.5f, false, DIM, Paint.Align.RIGHT);
+        }
 
         card(c, 404, 600);
         int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;

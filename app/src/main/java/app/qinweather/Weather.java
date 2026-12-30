@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** The forecast and air quality of one place, from Open-Meteo (free, no key). */
+/** The forecast of one place, from Open-Meteo (free, no key). */
 final class Weather {
     static final int HOURS = 6, DAYS = 6;
     /** Stands for a reading the service did not give. */
@@ -24,7 +24,6 @@ final class Weather {
     String date, condition;
     int now, high, low, code, feels, rain, humidity, wind;
     boolean day;
-    int aqi = NONE, pm25 = NONE;
     final int[] hourTemps = new int[HOURS];
     final String[] hourNames = new String[HOURS];
     final String[] dayNames = new String[DAYS];
@@ -54,11 +53,6 @@ final class Weather {
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7");
     }
 
-    static String fetchAir(City c) throws IOException {
-        return get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + c.latitude
-                + "&longitude=" + c.longitude + "&current=us_aqi,pm2_5&timezone=auto");
-    }
-
     static String search(String name) throws IOException {
         return get("https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&name="
                 + java.net.URLEncoder.encode(name, "UTF-8"));
@@ -74,8 +68,7 @@ final class Weather {
         return Double.isNaN(v) ? NONE : (int) Math.round(v);
     }
 
-    /** [air] may be null. */
-    static Weather parse(String forecast, String air) throws JSONException {
+    static Weather parse(String forecast) throws JSONException {
         Weather w = new Weather();
         JSONObject root = new JSONObject(forecast);
         JSONObject current = root.getJSONObject("current");
@@ -126,14 +119,6 @@ final class Weather {
         w.high = w.dayHighs[0];
         w.low = w.dayLows[0];
         w.date = time.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US));
-
-        if (air != null) {
-            JSONObject a = new JSONObject(air).optJSONObject("current");
-            if (a != null) {
-                w.aqi = round(a, "us_aqi");
-                w.pm25 = round(a, "pm2_5");
-            }
-        }
         return w;
     }
 
@@ -150,15 +135,5 @@ final class Weather {
         if (code >= 80 && code <= 82) return "Showers";
         if (code >= 95) return "Thunderstorm";
         return "Cloudy";
-    }
-
-    /** US air quality index bands. */
-    static String band(int aqi) {
-        if (aqi <= 50) return "Good";
-        if (aqi <= 100) return "Moderate";
-        if (aqi <= 150) return "Unhealthy for some";
-        if (aqi <= 200) return "Unhealthy";
-        if (aqi <= 300) return "Very unhealthy";
-        return "Hazardous";
     }
 }

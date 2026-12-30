@@ -26,6 +26,11 @@ final class City {
         return latitude + "," + longitude;
     }
 
+    /** The user's aqi.in widget is for New Delhi only. */
+    boolean hasWidget() {
+        return Math.abs(latitude - 28.6139) < 0.3 && Math.abs(longitude - 77.209) < 0.3;
+    }
+
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("weather", Context.MODE_PRIVATE);
     }

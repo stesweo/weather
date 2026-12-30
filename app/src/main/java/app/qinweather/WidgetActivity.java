@@ -8,7 +8,7 @@ import android.webkit.WebViewClient;
 
 /** The aqi.in widget exactly as aqi.in serves it, for comparing its reading. */
 public class WidgetActivity extends Activity {
-    private static final String WIDGET = "https://www.aqi.in/widget/6c61d470ca6e386dcb0a";
+    static final String WIDGET = "https://www.aqi.in/widget/6c61d470ca6e386dcb0a";
     private WebView web;
 
     @SuppressLint("SetJavaScriptEnabled")
