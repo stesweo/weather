@@ -26,16 +26,16 @@ final class City {
         return latitude + "," + longitude;
     }
 
-    /** The user's aqi.in widget is for New Delhi only. */
+    /** The user's aqi.in widget is for Nagpur only. */
     boolean hasWidget() {
-        return Math.abs(latitude - 28.6139) < 0.3 && Math.abs(longitude - 77.209) < 0.3;
+        return Math.abs(latitude - 21.1458) < 0.3 && Math.abs(longitude - 79.0882) < 0.3;
     }
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("weather", Context.MODE_PRIVATE);
     }
 
-    /** Never empty: New Delhi is there until another city is added. */
+    /** Never empty: Nagpur is there until another city is added. */
     static List<City> all(Context c) {
         List<City> out = new ArrayList<>();
         try {
@@ -47,7 +47,7 @@ final class City {
         } catch (JSONException damaged) {
             out.clear();
         }
-        if (out.isEmpty()) out.add(new City("New Delhi", 28.6139, 77.209));
+        if (out.isEmpty()) out.add(new City("Nagpur", 21.1458, 79.0882));
         return out;
     }
 

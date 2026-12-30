@@ -8,7 +8,7 @@ import android.graphics.Typeface;
 import android.view.View;
 
 /**
- * Both screens, drawn on a 480 x 640 grid (the F21 Pro's own pixels) and scaled to whatever the
+ * The screens, drawn on a 480 x 640 grid (the F21 Pro's own pixels) and scaled to whatever the
  * window is.
  */
 final class WeatherView extends View {
@@ -22,7 +22,10 @@ final class WeatherView extends View {
     private City city;
     private Weather weather;
     private String note;
-    private boolean week, widget;
+    static final int NOW = 0, HOURS = 1, WEEK = 2;
+
+    private int screen;
+    private boolean widget;
     private String air = "";
 
     WeatherView(Context c) {
@@ -34,11 +37,11 @@ final class WeatherView extends View {
     }
 
     /** [note] replaces the date when there is something to say about the data. */
-    void show(City city, Weather weather, String note, boolean week) {
+    void show(City city, Weather weather, String note, int screen) {
         this.city = city;
         this.weather = weather;
         this.note = note;
-        this.week = week;
+        this.screen = screen;
         invalidate();
     }
 
@@ -62,14 +65,16 @@ final class WeatherView extends View {
         if (weather == null) {
             text(canvas, city.name, 240, 280, 26, true, BRIGHT, Paint.Align.CENTER);
             text(canvas, note == null ? "Getting the weather..." : note, 240, 318, 17, false, DIM, Paint.Align.CENTER);
-        } else if (week) {
+        } else if (screen == WEEK) {
             drawWeek(canvas);
+        } else if (screen == HOURS) {
+            drawHours(canvas);
         } else {
             drawNow(canvas);
         }
         text(canvas, "*  Cities", 16.5f, 625, 15, false, DIM, Paint.Align.LEFT);
         if (weather != null) {
-            text(canvas, week ? "Up  Now" : "Down  Week", 464, 625, 15, false, DIM, Paint.Align.RIGHT);
+            text(canvas, screen == NOW ? "Down  Hours" : screen == HOURS ? "Down  Week" : "Up  Hours", 464, 625, 15, false, DIM, Paint.Align.RIGHT);
         }
     }
 
@@ -110,11 +115,18 @@ final class WeatherView extends View {
         text(c, w.condition, 240, 281, 22, false, TEXT, Paint.Align.CENTER);
         text(c, "High " + degrees(w.high) + "   Low " + degrees(w.low), 240, 309, 17, false, DIM, Paint.Align.CENTER);
 
-        card(c, 326, 394);
+        card(c, 326, 600);
         if (!widget) {
-            text(c, "AQI", 30, 368, 19, true, DIM, Paint.Align.LEFT);
-            text(c, air, 450, 366, 15.5f, false, DIM, Paint.Align.RIGHT);
+            text(c, "AQI", 240, 452, 19, true, DIM, Paint.Align.CENTER);
+            text(c, air, 240, 484, 15.5f, false, DIM, Paint.Align.CENTER);
         }
+    }
+
+    private void drawHours(Canvas c) {
+        Weather w = weather;
+        text(c, "Next hours", 21, 52, 32, true, WHITE, Paint.Align.LEFT);
+        c.save();
+        c.translate(0, -328);
 
         card(c, 404, 600);
         int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
@@ -143,6 +155,7 @@ final class WeatherView extends View {
             text(c, degrees(w.hourTemps[i]), x[i], y[i] - 17, 21, true, BRIGHT, Paint.Align.CENTER);
             text(c, w.hourNames[i], x[i], 581, 17, i == 0, i == 0 ? BRIGHT : DIM, Paint.Align.CENTER);
         }
+        c.restore();
     }
 
     private void drawWeek(Canvas c) {

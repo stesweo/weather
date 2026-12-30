@@ -5,13 +5,13 @@ the other apps.
 
 ## Keys
 
-Down: this week. Up: now. Left/Right: next city. `*`: cities (hold OK or `#` to remove one).
+Down: next hours, then this week. Up: back. Left/Right: next city. `*`: cities (hold OK or `#` to remove one).
 OK: the aqi.in widget, full screen.
 
 ## Data
 
 Weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0, free for non-commercial use).
-The AQI panel is the aqi.in widget itself, scaled down. It is for New Delhi only, and the app does
+The AQI panel is the aqi.in widget itself, scaled down. It is for Nagpur only, and the app does
 not read anything from it.
 
 ## Releases

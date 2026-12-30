@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
 
 /**
  * The AQI panel is the live aqi.in widget, scaled down; the app never reads what is in it.
- * Down: the week. Up: now. Left and Right: the next city. *: cities. OK: the aqi.in widget.
+ * Down: the next hours, then the week. Up: back. Left and Right: the next city. *: cities. OK: the aqi.in widget.
  * The last reply for each city is kept, so the screen is there at once and without a connection.
  */
 public class MainActivity extends Activity {
@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private WeatherView view;
     private List<City> cities;
     private int at;
-    private boolean week;
+    private int screen;
     private String loading, failed;
     private FrameLayout root;
     private WebView widget;
@@ -57,13 +57,13 @@ public class MainActivity extends Activity {
         setContentView(root);
         view.requestFocus();
         root.addOnLayoutChangeListener((v, l, t, r, btm, ol, ot, or, ob) -> ui.post(this::fitWidget));
-        week = b != null && b.getBoolean("week");
+        screen = b == null ? WeatherView.NOW : b.getInt("screen");
     }
 
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
-        b.putBoolean("week", week);
+        b.putInt("screen", screen);
     }
 
     @Override
@@ -149,11 +149,11 @@ public class MainActivity extends Activity {
             p.height = height;
             widget.setLayoutParams(p);
         }
-        // The same grid WeatherView draws on; the panel is 10..470 by 326..394.
+        // The same grid WeatherView draws on; the panel is 10..470 by 326..600.
         float scale = Math.min(view.getWidth() / 480f, view.getHeight() / 640f);
         float squeeze = Math.min(1, view.getHeight() / scale / 640);
         float left = (view.getWidth() - 480 * scale) / 2;
-        float slotWidth = 440 * scale, slotHeight = 60 * scale * squeeze;
+        float slotWidth = 440 * scale, slotHeight = 258 * scale * squeeze;
         float fit = Math.min(slotWidth / width, slotHeight / height);
         widget.setPivotX(0);
         widget.setPivotY(0);
@@ -214,9 +214,9 @@ public class MainActivity extends Activity {
                     : "Offline, updated " + new SimpleDateFormat("d MMM HH:mm", Locale.US)
                     .format(new Date(saved.getLong("when " + city.key(), 0)));
         }
-        view.show(city, w, note, week);
-        boolean shown = city.hasWidget() && widgetReady && w != null && !week;
-        view.air(shown, !city.hasWidget() ? "aqi.in widget is for New Delhi only"
+        view.show(city, w, note, screen);
+        boolean shown = city.hasWidget() && widgetReady && w != null && screen == WeatherView.NOW;
+        view.air(shown, !city.hasWidget() ? "aqi.in widget is for Nagpur only"
                 : widgetFailed ? "No connection to aqi.in" : "Loading aqi.in...");
         widget.setVisibility(shown ? View.VISIBLE : View.INVISIBLE);
         if (shown) fitWidget();
@@ -234,11 +234,11 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int key, KeyEvent e) {
         switch (key) {
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                week = true;
+                screen = Math.min(screen + 1, WeatherView.WEEK);
                 render();
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                week = false;
+                screen = Math.max(screen - 1, WeatherView.NOW);
                 render();
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -268,8 +268,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (week) {
-            week = false;
+        if (screen != WeatherView.NOW) {
+            screen = WeatherView.NOW;
             render();
         } else {
             super.onBackPressed();
