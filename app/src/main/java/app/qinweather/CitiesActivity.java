@@ -115,7 +115,7 @@ public class CitiesActivity extends Activity {
             if (i == selected) row.requestFocus();
         }
         row("Add a city", v -> add());
-        note("OK: show  Hold OK: remove\nWeather: Open-Meteo.com (CC BY 4.0)  AQI: aqi.in");
+        note("OK: show  Hold OK: remove\nWeather: Open-Meteo.com (CC BY 4.0)  AQI: aqi.in\nIcons: Weather Now (CC BY-SA 4.0), muted");
     }
 
     private void add() {

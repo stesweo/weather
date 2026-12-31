@@ -20,7 +20,8 @@ final class WeatherView extends View {
     private static final int BLACK = 0xFF000000, CARD = 0xFF141416, LINE = 0xFF2C2C2E, GRAPH = 0xFF7C7C80,
             DIM = 0xFF7C7C80, TEXT = 0xFFC7C7CC, BRIGHT = 0xFFE5E5EA, WHITE = 0xFFFFFFFF;
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG
+            | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
     private final Typeface medium, bold;
 
@@ -239,7 +240,7 @@ final class WeatherView extends View {
         paint.setTextSize(108);
         paint.getTextBounds(now, 0, now.length(), digits);
         float middle = (69 + 237 + digits.top) / 2f;
-        Sky.draw(c, paint, w.code, w.day, 205, middle - 0.7f * Sky.middle(w.code, w.day), 70, TEXT, BLACK);
+        Sky.draw(c, paint, getContext().getAssets(), w.code, w.day, 240, middle, 84);
         text(c, degrees(w.now), 251, 237, 108, true, WHITE, Paint.Align.CENTER);
         text(c, w.condition, 240, 281, 22, false, TEXT, Paint.Align.CENTER);
         text(c, "High " + degrees(w.high) + "   Low " + degrees(w.low), 240, 309, 17, false, DIM, Paint.Align.CENTER);
@@ -350,7 +351,7 @@ final class WeatherView extends View {
                 c.drawRect(30, middle - 33.3f, 450, middle - 32.3f, paint);
             }
             text(c, w.dayNames[i], 30, middle + 8, 22, i == 0, BRIGHT, Paint.Align.LEFT);
-            Sky.draw(c, paint, w.dayCodes[i], true, 284, middle - 16, 32, TEXT, CARD);
+            Sky.draw(c, paint, getContext().getAssets(), w.dayCodes[i], true, 300, middle, 40);
             text(c, degrees(w.dayHighs[i]), 391, middle + 8, 22, true, WHITE, Paint.Align.RIGHT);
             text(c, degrees(w.dayLows[i]), 449, middle + 8, 22, false, DIM, Paint.Align.RIGHT);
         }
