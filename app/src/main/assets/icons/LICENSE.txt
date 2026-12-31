@@ -1,4 +1,0 @@
-Weather icons: "Weather Now" by Grabster, Erik Bucik and Marcus Bremen
-https://github.com/Grabstertv/WeatherNowIcons
-Licence: Creative Commons Attribution-ShareAlike 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
-Changes: saturation reduced to 35% and converted to PNG. These PNGs are under the same licence.

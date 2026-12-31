@@ -11,28 +11,26 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 
-/** The weather pictures: the Weather Now icons (CC BY-SA 4.0), muted. See assets/icons/LICENSE.txt. */
+/** The weather pictures: one for each WMO weather code, some with a night version. */
 final class Sky {
     private Sky() {}
 
     private static final HashMap<String, Bitmap> LOADED = new HashMap<>();
 
-    /** The icon for a WMO weather code. */
     private static String name(int code, boolean day) {
-        String when = day ? "1" : "0";
-        if (code == 0) return "clear" + when;
-        if (code == 1) return "pcloudy" + when;
-        if (code == 2) return "mcloudy" + when;
-        if (code == 3) return "mcloudy";
-        if (code == 45 || code == 48) return "fog";
-        if (code == 56 || code == 57 || code == 66 || code == 67) return "sleet";
-        if (code >= 51 && code <= 55 || code >= 80 && code <= 82) return "shower";
-        if (code >= 61 && code <= 65) return "rain";
-        if (code == 71 || code == 77 || code == 85) return "lsnow";
-        if (code == 73 || code == 75 || code == 86) return "snow";
-        if (code == 95) return "tshower";
-        if (code == 96 || code == 99) return "tstorm";
-        return "unknown";
+        switch (code) {
+            case 0: case 1: case 2: case 80: case 81: case 82: case 85: case 86:
+                return file(code) + (day ? "" : "_night");
+            case 3: case 45: case 48: case 51: case 53: case 55: case 56: case 57: case 61: case 63: case 65:
+            case 66: case 67: case 71: case 73: case 75: case 77: case 95: case 96: case 99:
+                return file(code);
+            default:
+                return file(3);
+        }
+    }
+
+    private static String file(int code) {
+        return (code < 10 ? "wmo_0" : "wmo_") + code;
     }
 
     /** Draws the icon [size] wide, centred on (x, y). */
