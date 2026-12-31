@@ -14,11 +14,6 @@ Weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0, free for non
 The AQI number and word are read from the user's own aqi.in widget, with aqi.in's permission as
 the user reports it. The panel shows for Nagpur only.
 
-## Icons
-
-[Weather Now](https://github.com/Grabstertv/WeatherNowIcons) by Grabster, Erik Bucik and Marcus Bremen,
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), saturation reduced and converted to PNG.
-
 ## Releases
 
 A push to `main` builds a signed APK. It needs the repo secrets `KEYSTORE_BASE64`,
