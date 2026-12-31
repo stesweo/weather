@@ -5,8 +5,8 @@ the other apps.
 
 ## Keys
 
-Down: this week. Up: now. Left/Right: next city. `*`: cities (hold OK or `#` to remove one).
-OK: the aqi.in widget, full screen.
+Down: this week. Up: the details (from the week, Up goes back to now). Left/Right: next city. `*`: cities (hold OK or `#` to remove one).
+OK: the aqi.in widget, full screen. Tap the AQI panel to reload it; hold it to open the city on aqi.in.
 
 ## Data
 

@@ -32,7 +32,8 @@ import java.util.regex.Pattern;
 /**
  * The AQI panel takes its number and word from the user's aqi.in widget, which loads out of sight
  * behind the screen.
- * Down: the week. Up: now. Left and Right: the next city. *: cities. OK: the aqi.in widget.
+ * Down: the week. Up: the details. Tap the AQI panel to reload it, hold it to open aqi.in.
+ * Left and Right: the next city. *: cities. OK: the aqi.in widget.
  * The last reply for each city is kept, so the screen is there at once and without a connection.
  */
 public class MainActivity extends Activity {
@@ -47,7 +48,9 @@ public class MainActivity extends Activity {
     private WeatherView view;
     private List<City> cities;
     private int at;
-    private boolean week;
+    private int page;
+    /** Set while a tap on the AQI panel is being answered. */
+    private boolean asked;
     private String loading, failed;
     private FrameLayout root;
     private WebView widget;
@@ -66,13 +69,27 @@ public class MainActivity extends Activity {
         root.addView(view);
         setContentView(root);
         view.requestFocus();
-        week = b != null && b.getBoolean("week");
+        page = b == null ? WeatherView.NOW : b.getInt("page");
+        view.onPanel(new WeatherView.Panel() {
+            @Override
+            public void reload() {
+                asked = true;
+                loadWidget();
+                render();
+            }
+
+            @Override
+            public void open() {
+                startActivity(new Intent(MainActivity.this, WidgetActivity.class)
+                        .putExtra(WidgetActivity.URL, cities.get(at).aqiPage()));
+            }
+        });
     }
 
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
-        b.putBoolean("week", week);
+        b.putInt("page", page);
     }
 
     @Override
@@ -97,6 +114,8 @@ public class MainActivity extends Activity {
         widget.setBackgroundColor(0xFF000000);
         widget.getSettings().setJavaScriptEnabled(true);
         widget.getSettings().setAllowFileAccess(false);
+        // A reload has to fetch the number again.
+        widget.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
         widget.setVerticalScrollBarEnabled(false);
         widget.setHorizontalScrollBarEnabled(false);
         // Keys stay with the weather screen; touches do nothing.
@@ -144,6 +163,7 @@ public class MainActivity extends Activity {
                 if (found != null && found.equals(before)) {
                     String[] parts = found.split("\n");
                     widgetBusy = false;
+                    asked = false;
                     City.prefs(this).edit().putInt("aqi", Integer.parseInt(parts[0])).putString("aqiStatus", parts[1])
                             .putLong("aqiWhen", System.currentTimeMillis()).apply();
                     render();
@@ -175,6 +195,10 @@ public class MainActivity extends Activity {
         load++;
         widgetBusy = false;
         widgetFailed = true;
+        if (asked) {
+            asked = false;
+            android.widget.Toast.makeText(this, "Could not reload the AQI", android.widget.Toast.LENGTH_SHORT).show();
+        }
         render();
     }
 
@@ -185,7 +209,7 @@ public class MainActivity extends Activity {
         render();
         SharedPreferences saved = City.prefs(this);
         long age = System.currentTimeMillis() - saved.getLong("when " + city.key(), 0);
-        if (age >= 0 && age < FRESH && saved.contains("forecast " + city.key())) return;
+        if (age >= 0 && age < FRESH && saved.getString("forecast " + city.key(), "").contains("dew_point_2m")) return;
         String key = city.key();
         if (key.equals(loading)) return;
         loading = key;
@@ -232,12 +256,14 @@ public class MainActivity extends Activity {
                     .format(new Date(saved.getLong("when " + city.key(), 0)));
         }
         long read = saved.getLong("aqiWhen", 0), age = System.currentTimeMillis() - read;
-        if (read > 0 && age >= 0 && age < TOO_OLD) {
+        if (asked && widgetBusy) {
+            view.air(Weather.NONE, "Reading aqi.in...");
+        } else if (read > 0 && age >= 0 && age < TOO_OLD) {
             view.air(saved.getInt("aqi", 0), saved.getString("aqiStatus", ""));
         } else {
             view.air(Weather.NONE, widgetFailed ? "No reading. OK to see widget" : "Reading aqi.in...");
         }
-        view.show(city, w, note, week);
+        view.show(city, w, note, page);
     }
 
     private void change(int by) {
@@ -252,11 +278,11 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int key, KeyEvent e) {
         switch (key) {
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                week = true;
+                page = Math.min(WeatherView.WEEK, page + 1);
                 render();
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                week = false;
+                page = Math.max(WeatherView.DETAILS, page - 1);
                 render();
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -285,8 +311,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (week) {
-            week = false;
+        if (page != WeatherView.NOW) {
+            page = WeatherView.NOW;
             render();
         } else {
             super.onBackPressed();

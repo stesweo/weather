@@ -24,6 +24,10 @@ final class Weather {
     String date, condition;
     int now, high, low, code, feels, rain, humidity, wind;
     boolean day;
+    /** The rest, for the details screen. */
+    int gusts, gustsMax, direction, pressure, cloud, dew, chance;
+    double uv, uvMax, rainNow, rainToday, visibility, sunshine, daylight;
+    String sunrise, sunset;
     final int[] hourTemps = new int[HOURS];
     final String[] hourNames = new String[HOURS];
     final String[] dayNames = new String[DAYS];
@@ -49,8 +53,11 @@ final class Weather {
     static String fetchForecast(City c) throws IOException {
         return get("https://api.open-meteo.com/v1/forecast?latitude=" + c.latitude + "&longitude=" + c.longitude
                 + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
+                + ",precipitation,cloud_cover,pressure_msl,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility,uv_index"
                 + "&hourly=temperature_2m,precipitation_probability"
-                + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7");
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+                + ",sunrise,sunset,daylight_duration,sunshine_duration,uv_index_max,precipitation_sum"
+                + ",precipitation_probability_max,wind_gusts_10m_max&timezone=auto&forecast_days=7");
     }
 
     static String search(String name) throws IOException {
@@ -66,6 +73,22 @@ final class Weather {
     private static int round(JSONObject o, String key) {
         double v = o.optDouble(key);
         return Double.isNaN(v) ? NONE : (int) Math.round(v);
+    }
+
+    private static int round(double v) {
+        return Double.isNaN(v) ? NONE : (int) Math.round(v);
+    }
+
+    private static double number(JSONObject daily, String key, int i) {
+        JSONArray a = daily.optJSONArray(key);
+        return a == null ? Double.NaN : a.optDouble(i);
+    }
+
+    /** "06:52" out of "2026-12-31T06:52". */
+    private static String clock(JSONObject daily, String key, int i) {
+        JSONArray a = daily.optJSONArray(key);
+        String t = a == null ? "" : a.optString(i);
+        return t.length() >= 16 ? t.substring(11, 16) : "--";
     }
 
     static Weather parse(String forecast) throws JSONException {
@@ -118,6 +141,22 @@ final class Weather {
         }
         w.high = w.dayHighs[0];
         w.low = w.dayLows[0];
+        w.gusts = round(current, "wind_gusts_10m");
+        w.direction = round(current, "wind_direction_10m");
+        w.pressure = round(current, "pressure_msl");
+        w.cloud = round(current, "cloud_cover");
+        w.dew = round(current, "dew_point_2m");
+        w.uv = current.optDouble("uv_index");
+        w.rainNow = current.optDouble("precipitation");
+        w.visibility = current.optDouble("visibility");
+        w.gustsMax = round(number(daily, "wind_gusts_10m_max", today));
+        w.chance = round(number(daily, "precipitation_probability_max", today));
+        w.uvMax = number(daily, "uv_index_max", today);
+        w.rainToday = number(daily, "precipitation_sum", today);
+        w.sunshine = number(daily, "sunshine_duration", today);
+        w.daylight = number(daily, "daylight_duration", today);
+        w.sunrise = clock(daily, "sunrise", today);
+        w.sunset = clock(daily, "sunset", today);
         w.date = time.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US));
         return w;
     }

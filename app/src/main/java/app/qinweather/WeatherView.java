@@ -5,8 +5,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
 
 /**
@@ -25,8 +28,11 @@ final class WeatherView extends View {
     private Weather weather;
     private String note, status;
     private int aqi = Weather.NONE;
-    private boolean week;
-    /** How far the slide between the two screens has got: 0 is Now, 1 is the week. */
+    /** The screens, top to bottom. */
+    static final int DETAILS = -1, NOW = 0, WEEK = 1;
+
+    private int page = NOW;
+    /** Where the slide between the screens has got, in the same numbers. */
     private float slide;
     private ValueAnimator sliding;
 
@@ -35,17 +41,20 @@ final class WeatherView extends View {
         medium = Typeface.createFromAsset(c.getAssets(), "sf_medium.otf");
         bold = Typeface.createFromAsset(c.getAssets(), "sf_bold.otf");
         setFocusable(true);
+        // Without this the view has no focus while Android is in touch mode, and the first press
+        // of a direction key is spent on giving it focus.
+        setFocusableInTouchMode(true);
         setDefaultFocusHighlightEnabled(false);
     }
 
     /** [note] replaces the date when there is something to say about the data. */
-    void show(City city, Weather weather, String note, boolean week) {
-        boolean turn = week != this.week && this.city != null && this.weather != null && weather != null;
+    void show(City city, Weather weather, String note, int page) {
+        boolean turn = page != this.page && this.city != null && this.weather != null && weather != null;
         this.city = city;
         this.weather = weather;
         this.note = note;
-        this.week = week;
-        float to = week ? 1 : 0;
+        this.page = page;
+        float to = page;
         if (turn) {
             if (sliding != null) sliding.cancel();
             sliding = ValueAnimator.ofFloat(slide, to);
@@ -69,6 +78,67 @@ final class WeatherView extends View {
         invalidate();
     }
 
+    interface Panel {
+        void reload();
+
+        void open();
+    }
+
+    private Panel panel;
+    private float downX, downY;
+    private boolean pressing, held;
+    private final Runnable hold = () -> {
+        if (!pressing) return;
+        held = true;
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        panel.open();
+    };
+
+    void onPanel(Panel p) {
+        panel = p;
+    }
+
+    private boolean onAqi(float x, float y) {
+        if (page != NOW || city == null || !city.hasWidget() || weather == null) return false;
+        float scale = Math.min(getWidth() / 480f, getHeight() / 640f);
+        float gx = (x - (getWidth() - 480 * scale) / 2) / scale;
+        float gy = y / scale;
+        float tall = getHeight() / scale;
+        if (tall < 640) gy /= tall / 640;
+        return gx >= 10 && gx <= 470 && gy >= 326 && gy <= 394;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (panel == null || !onAqi(e.getX(), e.getY())) return false;
+                downX = e.getX();
+                downY = e.getY();
+                pressing = true;
+                held = false;
+                postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(e.getX() - downX) > slop || Math.abs(e.getY() - downY) > slop) cancelPress();
+                return true;
+            case MotionEvent.ACTION_UP:
+                boolean tap = pressing && !held;
+                cancelPress();
+                if (tap) panel.reload();
+                return true;
+            default:
+                cancelPress();
+                return true;
+        }
+    }
+
+    private void cancelPress() {
+        pressing = false;
+        removeCallbacks(hold);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.drawColor(BLACK);
@@ -86,26 +156,37 @@ final class WeatherView extends View {
             // The screens slide past above the key hints, which stay put.
             canvas.save();
             canvas.clipRect(0, 0, 480, 606);
-            if (slide < 1) {
+            for (int p = DETAILS; p <= WEEK; p++) {
+                if (Math.abs(p - slide) >= 1) continue;
                 canvas.save();
-                canvas.translate(0, -606 * slide);
-                drawNow(canvas);
-                canvas.restore();
-            }
-            if (slide > 0) {
-                canvas.save();
-                canvas.translate(0, 606 * (1 - slide));
-                drawWeek(canvas);
+                canvas.translate(0, 606 * (p - slide));
+                if (p == DETAILS) drawDetails(canvas);
+                else if (p == NOW) drawNow(canvas);
+                else drawWeek(canvas);
                 canvas.restore();
             }
             canvas.restore();
         }
         text(canvas, "*  Cities", 16.5f, 625, 15, false, DIM, Paint.Align.LEFT);
         if (weather != null) {
-            String to = week ? "Now" : "Week";
-            text(canvas, to, 464, 625, 15, false, DIM, Paint.Align.RIGHT);
-            chevron(canvas, 464 - width(to, 15, false) - 13, 620, week);
+            // What each arrow leads to, the nearer one on the right.
+            if (page == DETAILS) {
+                hint(canvas, "Now", 464, false);
+            } else if (page == WEEK) {
+                hint(canvas, "Now", 464, true);
+            } else {
+                float left = hint(canvas, "Week", 464, false);
+                hint(canvas, "Details", left - 18, true);
+            }
         }
+    }
+
+    /** A key hint ending at [right]; returns where it starts. */
+    private float hint(Canvas c, String to, float right, boolean up) {
+        text(c, to, right, 625, 15, false, DIM, Paint.Align.RIGHT);
+        float x = right - width(to, 15, false) - 13;
+        chevron(c, x, 620, up);
+        return x - 5;
     }
 
     /** The arrow of the other apps' key hints. */
@@ -151,7 +232,14 @@ final class WeatherView extends View {
         if (room > 440) size *= 440 / room;
         text(c, city.name, 240, 43, size, true, BRIGHT, Paint.Align.CENTER);
         text(c, note != null ? note : w.date, 240, 67, 16.5f, false, DIM, Paint.Align.CENTER);
-        Sky.draw(c, paint, w.code, w.day, 208, 71.5f, 70, TEXT, BLACK);
+        // Centred between the date and the top of the temperature's digits.
+        String now = degrees(w.now);
+        Rect digits = new Rect();
+        paint.setTypeface(bold);
+        paint.setTextSize(108);
+        paint.getTextBounds(now, 0, now.length(), digits);
+        float middle = (69 + 237 + digits.top) / 2f;
+        Sky.draw(c, paint, w.code, w.day, 205, middle - 0.7f * Sky.middle(w.code, w.day), 70, TEXT, BLACK);
         text(c, degrees(w.now), 251, 237, 108, true, WHITE, Paint.Align.CENTER);
         text(c, w.condition, 240, 281, 22, false, TEXT, Paint.Align.CENTER);
         text(c, "High " + degrees(w.high) + "   Low " + degrees(w.low), 240, 309, 17, false, DIM, Paint.Align.CENTER);
@@ -195,6 +283,58 @@ final class WeatherView extends View {
             text(c, degrees(w.hourTemps[i]), x[i], y[i] - 17, 21, true, BRIGHT, Paint.Align.CENTER);
             text(c, w.hourNames[i], x[i], 581, 17, i == 0, i == 0 ? BRIGHT : DIM, Paint.Align.CENTER);
         }
+    }
+
+    private void drawDetails(Canvas c) {
+        Weather w = weather;
+        text(c, "Details", 21, 52, 32, true, WHITE, Paint.Align.LEFT);
+        text(c, city.name, 459, 52, 18, false, DIM, Paint.Align.RIGHT);
+        String[][] cells = {
+                {"Feels like", degrees(w.feels), "Actual " + degrees(w.now)},
+                {"Humidity", unit(w.humidity, "%"), "Dew point " + degrees(w.dew)},
+                {"Wind", unit(w.wind, " km/h"), w.direction == Weather.NONE ? "" : "From " + compass(w.direction)},
+                {"Gusts", unit(w.gusts, " km/h"), "Today up to " + unit(w.gustsMax, "")},
+                {"Pressure", unit(w.pressure, " hPa"), "At sea level"},
+                {"Visibility", Double.isNaN(w.visibility) ? "--" : one(w.visibility / 1000) + " km", ""},
+                {"UV index", one(w.uv), "Today up to " + one(w.uvMax)},
+                {"Cloud cover", unit(w.cloud, "%"), ""},
+                {"Rain today", Double.isNaN(w.rainToday) ? "--" : one(w.rainToday) + " mm",
+                        "Chance " + unit(w.chance, "%")},
+                {"Rain now", Double.isNaN(w.rainNow) ? "--" : one(w.rainNow) + " mm", ""},
+                {"Sunrise", w.sunrise, "Daylight " + hours(w.daylight)},
+                {"Sunset", w.sunset, "Sunshine " + hours(w.sunshine)},
+        };
+        for (int i = 0; i < cells.length; i++) {
+            float left = i % 2 == 0 ? 10 : 243, top = 72 + (i / 2) * 89;
+            Frame.path(path, left, top, left + 227, top + 83, 18);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(CARD);
+            c.drawPath(path, paint);
+            text(c, cells[i][0], left + 17, top + 23, 15, false, DIM, Paint.Align.LEFT);
+            text(c, cells[i][1], left + 17, top + 52, 25, true, WHITE, Paint.Align.LEFT);
+            text(c, cells[i][2], left + 17, top + 72, 14, false, DIM, Paint.Align.LEFT);
+        }
+    }
+
+    private static String unit(int v, String unit) {
+        return v == Weather.NONE ? "--" : v + unit;
+    }
+
+    private static String one(double v) {
+        if (Double.isNaN(v)) return "--";
+        String s = String.format(java.util.Locale.US, "%.1f", v);
+        return s.endsWith(".0") ? s.substring(0, s.length() - 2) : s;
+    }
+
+    private static String hours(double seconds) {
+        if (Double.isNaN(seconds)) return "--";
+        long minutes = Math.round(seconds / 60);
+        return minutes / 60 + " h " + minutes % 60 + " m";
+    }
+
+    private static String compass(int degrees) {
+        String[] points = {"north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"};
+        return points[Math.floorMod(Math.round(degrees / 45f), 8)];
     }
 
     private void drawWeek(Canvas c) {

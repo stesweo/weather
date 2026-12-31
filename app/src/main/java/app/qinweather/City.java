@@ -31,6 +31,11 @@ final class City {
         return Math.abs(latitude - 21.1458) < 0.3 && Math.abs(longitude - 79.0882) < 0.3;
     }
 
+    /** This place on aqi.in; only asked for where [hasWidget] is true. */
+    String aqiPage() {
+        return "https://www.aqi.in/dashboard/india/maharashtra/nagpur";
+    }
+
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("weather", Context.MODE_PRIVATE);
     }

@@ -24,6 +24,16 @@ final class Sky {
         CLOUD.op(part, Path.Op.UNION);
     }
 
+    /** The height of the middle of what [draw] puts in its 100 x 100 box. */
+    static float middle(int code, boolean day) {
+        if (code <= 1) return 50;
+        if (code == 2) return day ? 48.5f : 56;
+        if (code == 3) return 53.5f;
+        if (code == 45 || code == 48) return 51;
+        if (code >= 95) return 52.5f;
+        return 51;
+    }
+
     /** [back] is the colour behind the picture, used to cut a gap between a cloud and the sun. */
     static void draw(Canvas c, Paint p, int code, boolean day, float x, float y, float size, int color, int back) {
         c.save();
